@@ -1,0 +1,64 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v6
+
+      # Lets you upload just munib-chat.zip from a phone.
+      - name: Unpack munib-chat.zip if it was uploaded
+        run: |
+          if [ ! -f package.json ] && [ -f munib-chat.zip ]; then
+            unzip -q -o munib-chat.zip -x '.github/*'
+          fi
+          test -f package.json || { echo "package.json or munib-chat.zip not found"; exit 1; }
+
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Install Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install app packages
+        run: npm install
+
+      - name: Build the website
+        run: npm run build
+
+      - name: Create the Android project
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+
+      - name: Build the debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk munib-chat-debug.apk
+
+      - name: Save the APK for download
+        uses: actions/upload-artifact@v7
+        with:
+          path: munib-chat-debug.apk
+          archive: false
+          if-no-files-found: error
+
